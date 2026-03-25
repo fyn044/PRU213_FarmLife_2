@@ -9,11 +9,8 @@ public class TileManager : MonoBehaviour
     public Tile hiddenInteractableTile;
     public Tile plowedTile;
 
-    [Header("Crop Tiles")]
-    public Tile seededTile; // Thêm hình ảnh đất có gieo hạt
-    public Tile grownTile;  // Thêm hình ảnh cây đã lớn
-
-    // Cuốn sổ ghi chép trạng thái của từng ô đất: "plowed" (đã cuốc), "seeded" (đã gieo), "grown" (đã lớn)
+    // Cuốn sổ ghi chép trạng thái ô đất. 
+    // Key: Tọa độ, Value: Trạng thái (ví dụ: "plowed", "seeded_Carrot", "grown_Carrot")
     public Dictionary<Vector3Int, string> tileStates = new Dictionary<Vector3Int, string>();
 
     void Start()
@@ -39,45 +36,55 @@ public class TileManager : MonoBehaviour
         return "";
     }
 
-    // Lấy trạng thái hiện tại của ô đất
     public string GetTileState(Vector3Int position)
     {
         if (tileStates.ContainsKey(position)) return tileStates[position];
         return "";
     }
 
-    // 1. Hành động Cuốc đất
+    // 1. Hành động Cuốc đất (Giữ nguyên)
     public void PlowTile(Vector3Int position)
     {
         interactableMap.SetTile(position, plowedTile);
         tileStates[position] = "plowed";
     }
 
-    // 2. Hành động Trồng cây
-    public void PlantSeed(Vector3Int position)
+    // 2. Hành động Trồng cây: Nhận thêm tham số CropData
+    public void PlantSeed(Vector3Int position, CropData crop)
     {
-        interactableMap.SetTile(position, seededTile);
-        tileStates[position] = "seeded";
+        // Thay đổi hình ảnh ô đất sang loại hạt giống tương ứng (ép kiểu Sprite sang Tile)
+        // Lưu ý: Các Sprite trong CropData phải được cài đặt là Tile Asset nếu bạn dùng SetTile trực tiếp như này
+        // Hoặc bạn có thể dùng RuleTile/Tile tùy biến.
+        
+        // Cách đơn giản nhất nếu bạn dùng Tile thông thường:
+        Tile seedTile = ScriptableObject.CreateInstance<Tile>();
+        seedTile.sprite = crop.seededSprite;
 
-        // Gọi phép thuật cho cây tự lớn sau 5 giây (Ông có thể đổi số 5 thành bao nhiêu tuỳ ý)
-        StartCoroutine(GrowCrop(position));
+        interactableMap.SetTile(position, seedTile);
+        tileStates[position] = "seeded_" + crop.cropName; // Lưu trạng thái kèm tên cây
+
+        StartCoroutine(GrowCrop(position, crop));
     }
 
-    private IEnumerator GrowCrop(Vector3Int position)
+    private IEnumerator GrowCrop(Vector3Int position, CropData crop)
     {
-        yield return new WaitForSeconds(5f);
-        // Sau 5s, nếu đất vẫn đang có hạt giống thì biến thành cây lớn
-        if (tileStates.ContainsKey(position) && tileStates[position] == "seeded")
+        yield return new WaitForSeconds(crop.growthTime);
+
+        // Kiểm tra xem tại vị trí đó người chơi có phá đất hay trồng đè gì không trước khi cho lớn
+        if (tileStates.ContainsKey(position) && tileStates[position] == "seeded_" + crop.cropName)
         {
+            Tile grownTile = ScriptableObject.CreateInstance<Tile>();
+            grownTile.sprite = crop.grownSprite;
+
             interactableMap.SetTile(position, grownTile);
-            tileStates[position] = "grown";
+            tileStates[position] = "grown_" + crop.cropName; // Đánh dấu cây đã lớn
         }
     }
 
     // 3. Hành động Thu hoạch
     public void Harvest(Vector3Int position)
     {
-        // Thu hoạch xong thì trả lại ô đất đã cuốc để trồng tiếp
+        // Thu hoạch xong trả về đất đã cuốc (plowed) để trồng tiếp
         interactableMap.SetTile(position, plowedTile);
         tileStates[position] = "plowed";
     }
